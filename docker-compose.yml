@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: trade-contracts-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: trade_user
+      POSTGRES_PASSWORD: trade_password
+      POSTGRES_DB: trade_contracts
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - trade-network
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: trade-contracts-backend
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      DATABASE_URL: postgresql://trade_user:trade_password@postgres:5432/trade_contracts?schema=public
+      PORT: 3001
+      NODE_ENV: production
+    volumes:
+      - ./backend/uploads:/app/uploads
+    depends_on:
+      - postgres
+    networks:
+      - trade-network
+    command: sh -c "npx prisma migrate deploy && npx prisma generate && npm start"
+
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: trade-contracts-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - trade-network
+
+volumes:
+  postgres_data:
+
+networks:
+  trade-network:
+    driver: bridge

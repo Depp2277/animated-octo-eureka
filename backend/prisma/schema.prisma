@@ -1,0 +1,174 @@
+// This is your Prisma schema file
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Клиенты
+model Client {
+  id        String     @id @default(uuid())
+  name      String
+  email     String?
+  phone     String?
+  address   String?
+  country   String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  contracts Contract[]
+
+  @@map("clients")
+}
+
+// Контракты
+model Contract {
+  id              String            @id @default(uuid())
+  contractNumber  String            @unique
+  clientId        String
+  client          Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  signDate        DateTime
+  deliveryDate    DateTime?
+  totalAmount     Float?
+  currency        String            @default("USD")
+  status          ContractStatus    @default(ACTIVE)
+  notes           String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  products        ContractProduct[]
+  shipments       Shipment[]
+  invoices        Invoice[]
+  documents       Document[]
+
+  @@map("contracts")
+}
+
+// Товары в контрактах
+model ContractProduct {
+  id          String   @id @default(uuid())
+  contractId  String
+  contract    Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  productName String
+  quantity    Float
+  unit        String // шт, кг, т, м3 и т.д.
+  pricePerUnit Float
+  totalPrice  Float
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  shipments   ShipmentItem[]
+
+  @@map("contract_products")
+}
+
+// Отгрузки
+model Shipment {
+  id              String         @id @default(uuid())
+  contractId      String
+  contract        Contract       @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  shipmentNumber  String         @unique
+  shipmentDate    DateTime
+  originLocation  String // место отгрузки
+  destination     String
+  status          ShipmentStatus @default(PREPARING)
+  notes           String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  items           ShipmentItem[]
+  documents       Document[]
+
+  @@map("shipments")
+}
+
+// Позиции в отгрузке
+model ShipmentItem {
+  id                String          @id @default(uuid())
+  shipmentId        String
+  shipment          Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  contractProductId String
+  contractProduct   ContractProduct @relation(fields: [contractProductId], references: [id], onDelete: Cascade)
+  quantity          Float
+  notes             String?
+  createdAt         DateTime        @default(now())
+
+  @@map("shipment_items")
+}
+
+// Инвойсы
+model Invoice {
+  id            String        @id @default(uuid())
+  contractId    String
+  contract      Contract      @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  invoiceNumber String        @unique
+  issueDate     DateTime      @default(now())
+  sentDate      DateTime? // когда отправлен клиенту
+  dueDate       DateTime // когда подлежит оплате
+  paidDate      DateTime? // когда оплачен
+  amount        Float
+  currency      String        @default("USD")
+  status        InvoiceStatus @default(ISSUED)
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  documents     Document[]
+
+  @@map("invoices")
+}
+
+// Документы (PDF и другие файлы)
+model Document {
+  id           String       @id @default(uuid())
+  fileName     String
+  originalName String
+  filePath     String
+  fileSize     Int
+  mimeType     String
+  documentType DocumentType
+  contractId   String?
+  contract     Contract?    @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  shipmentId   String?
+  shipment     Shipment?    @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  invoiceId    String?
+  invoice      Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  uploadedAt   DateTime     @default(now())
+  notes        String?
+
+  @@map("documents")
+}
+
+// Статусы контракта
+enum ContractStatus {
+  DRAFT // черновик
+  ACTIVE // активный
+  COMPLETED // выполнен
+  CANCELLED // отменен
+}
+
+// Статусы отгрузки
+enum ShipmentStatus {
+  PREPARING // подготовка
+  IN_TRANSIT // в пути
+  DELIVERED // доставлено
+  CANCELLED // отменено
+}
+
+// Статусы инвойса
+enum InvoiceStatus {
+  ISSUED // выпущен
+  SENT // отправлен клиенту
+  OVERDUE // просрочен
+  PAID // оплачен
+  CANCELLED // отменен
+}
+
+// Типы документов
+enum DocumentType {
+  CONTRACT // контракт
+  BILL_OF_LADING // коносамент
+  INVOICE_DOC // инвойс (документ)
+  CERTIFICATE // сертификат
+  OTHER // другое
+}
